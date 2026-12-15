@@ -22,6 +22,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         sendJsonError('invalid_buwana_id');
     }
 
+    // Only the browser session that started this signup (signup-1_process.php) or proved
+    // it owns the legacy email (confirm-email_process.php) may set the email and password
+    $buwana_id = (int) $buwana_id;
+    if ((int) ($_SESSION['signup_owner_id'] ?? 0) !== $buwana_id) {
+        sendJsonError('signup_session_expired');
+    }
+
     // 🧼 Sanitize inputs
     $credential_value = filter_var(trim($_POST['credential_value']), FILTER_SANITIZE_EMAIL);
     $password = $_POST['password_hash'] ?? '';
@@ -52,15 +59,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     // 🛠️ Fetch user's first name and account status
-    $stmt = $buwana_conn->prepare("SELECT first_name, account_status FROM users_tb WHERE buwana_id = ?");
+    $stmt = $buwana_conn->prepare("SELECT first_name, account_status, earthling_emoji FROM users_tb WHERE buwana_id = ?");
     if (!$stmt) sendJsonError('db_error_first_name');
     $stmt->bind_param("i", $buwana_id);
     $stmt->execute();
-    $stmt->bind_result($first_name, $account_status);
+    $stmt->bind_result($first_name, $account_status, $earthling_emoji);
     $stmt->fetch();
     $stmt->close();
 
     if (empty($first_name)) sendJsonError('missing_first_name');
+
+    // The emoji is set at signup-6: this account is finished and can't be re-registered
+    if (trim((string) $earthling_emoji) !== '') sendJsonError('already_completed');
 
     // 📧 Check if email already used
     $stmt = $buwana_conn->prepare("SELECT COUNT(*), buwana_id FROM users_tb WHERE email = ?");
@@ -94,11 +104,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $stmt->close();
 
 
+    // A code or verification from an earlier pass was for the previous email
+    unset($_SESSION['signup_code'], $_SESSION['signup_verified_buwana_id']);
+
     // 🔑 Update credentials_tb
-    $stmt = $buwana_conn->prepare("UPDATE credentials_tb SET credential_key = ?, credential_type = 'email' WHERE buwana_id = ?");
+    $stmt = $buwana_conn->prepare("UPDATE credentials_tb SET credential_key = ?, credential_type = 'email', activation_code = NULL WHERE buwana_id = ?");
     if (!$stmt) sendJsonError('db_error_credentials');
     $stmt->bind_param("si", $credential_value, $buwana_id);
-    $stmt->execute();
+    if (!$stmt->execute()) sendJsonError('credentials_update_failed');
     $stmt->close();
 
     // 🎉 Success

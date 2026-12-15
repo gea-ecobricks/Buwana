@@ -92,6 +92,12 @@ if (!is_null($earthling_emoji) && trim($earthling_emoji) !== '') {
 
 
 
+    // Only the session that started this signup may see or change it (see signup-2_process.php)
+    if ((int) ($_SESSION['signup_owner_id'] ?? 0) !== (int) $buwana_id) {
+        header('Location: signup-1.php');
+        exit();
+    }
+
     $credential_type = htmlspecialchars($credential_type ?? '');
     $first_name = htmlspecialchars($first_name ?? '');
 
@@ -379,6 +385,11 @@ $(document).ready(function () {
   });
 
 
+  // Coming back from signup-3 the email is prefilled: check it now so the password field shows
+  if (credentialField.value) {
+    $('#credential_value').triggerHandler('input');
+  }
+
   // === Password Length Check + Bullet Update ===
   passwordField.addEventListener('input', function () {
     if (passwordField.value.length >= 6) {
@@ -548,6 +559,9 @@ document.getElementById('user-signup-form').addEventListener('submit', function(
     .then(data => {
         if (data.success && data.redirect) {
             window.location.href = data.redirect;
+        } else if (data.error === 'signup_session_expired') {
+            alert("Your signup session has expired. Please start again.");
+            window.location.href = 'signup-1.php';
         } else {
             alert("Something went wrong. Please try again.");
             console.error(data.error || "Unknown error");

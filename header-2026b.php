@@ -140,7 +140,7 @@ if (!empty($_SESSION['csrf_token'])): ?>
 <script src="../js/earthcal-init.js?v=<?php echo ($version); ;?>"></script>
 <script src="../js/language-switcher.js?v=<?php echo ($version); ;?>2"></script>
 
-<script src="../js/core-2025.js?v=3<?php echo ($version); ;?>"></script>
+<script src="../js/core-2025.js?v=4<?php echo ($version); ;?>"></script>
 
 <!--This enables the Light and Dark mode switching-->
 <script type="module" src="../js/mode-toggle.mjs.js?v=<?php echo ($version); ;?>"></script>

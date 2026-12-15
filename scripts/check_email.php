@@ -2,6 +2,8 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
+session_start();
+
 $response = ['success' => false];
 
 include '../buwanaconn_env.php'; // Buwana connection
@@ -16,11 +18,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     // Check if the email already exists in the Buwana database
-    // Ignore users with the 'legacy account activated' status
-    $sql_check_email = "SELECT COUNT(*) FROM users_tb WHERE email = ? AND account_status <> 'legacy account activated'";
+    // Ignore users with the 'legacy account activated' status, and the caller's own
+    // signup if it is still unfinished (no earthling_emoji yet), so someone who steps
+    // back from signup-3 can keep their email
+    $buwana_id = (int) ($_SESSION['signup_owner_id'] ?? 0);
+    $sql_check_email = "SELECT COUNT(*) FROM users_tb WHERE email = ? AND account_status <> 'legacy account activated'
+                        AND NOT (buwana_id = ? AND COALESCE(earthling_emoji, '') = '')";
     $stmt_check_email = $buwana_conn->prepare($sql_check_email);
     if ($stmt_check_email) {
-        $stmt_check_email->bind_param("s", $credential_value);
+        $stmt_check_email->bind_param("si", $credential_value, $buwana_id);
         $stmt_check_email->execute();
         $stmt_check_email->bind_result($email_count);
         $stmt_check_email->fetch();

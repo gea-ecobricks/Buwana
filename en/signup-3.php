@@ -220,7 +220,7 @@ if ($mode): ?><script>(function(){var m=<?php echo json_encode($mode, JSON_HEX_T
 
         <?php if (!empty($buwana_id)) : ?>
             <div id="browser-back-link" style="font-size: medium; text-align: center; margin: auto; align-self: center; padding-top: 40px; padding-bottom: 40px; margin-top: 0px; ">
-                <p style="font-size:1em;line-height: 1.9em;"><span data-lang-id="011-change-email">Need to change your email? </span><br><a href="#" onclick="browserBack(event)" data-lang-id="000-go-back">↩ Go back</a>
+                <p style="font-size:1em;line-height: 1.9em;"><span data-lang-id="011-change-email">Need to change your email? </span><br><a href="signup-2.php?id=<?php echo urlencode($buwana_id); ?>" data-lang-id="000-go-back">↩ Go back</a>
                 </p>
             </div>
         <?php else : ?>

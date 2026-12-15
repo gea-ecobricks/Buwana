@@ -15,6 +15,27 @@ use GuzzleHttp\Exception\RequestException;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+// Step 2: check the code the user typed. It is verified here and never sent to the browser.
+if (isset($_POST['code'])) {
+    $pending = $_SESSION['legacy_code'] ?? null;
+    if (!is_array($pending) || $pending['attempts'] >= 5) {
+        unset($_SESSION['legacy_code']);
+        echo json_encode(['success' => false, 'message' => 'request_new_code']);
+        exit();
+    }
+    if (!hash_equals($pending['code'], strtoupper(trim((string) $_POST['code'])))) {
+        $_SESSION['legacy_code']['attempts']++;
+        echo json_encode(['success' => false, 'message' => 'incorrect']);
+        exit();
+    }
+    unset($_SESSION['legacy_code']);
+    session_regenerate_id(true);
+    // Lets this session set the email/password in signup-2_process.php
+    $_SESSION['signup_owner_id'] = $pending['buwana_id'];
+    echo json_encode(['success' => true, 'redirect' => 'signup-2.php?id=' . $pending['buwana_id']]);
+    exit();
+}
+
 $ecobricker_id = filter_input(INPUT_POST, 'id', FILTER_SANITIZE_NUMBER_INT);
 if (!$ecobricker_id) {
     echo json_encode(['success' => false, 'message' => 'missing_id']);
@@ -178,11 +199,12 @@ if (!$sent) {
     exit();
 }
 
-echo json_encode([
-    'success' => true,
+$_SESSION['legacy_code'] = [
+    'buwana_id' => (int) $buwana_id,
     'code' => $generated_code,
-    'buwana_id' => $buwana_id,
-    'email' => $email_addr
-]);
+    'attempts' => 0
+];
+
+echo json_encode(['success' => true]);
 exit();
 ?>

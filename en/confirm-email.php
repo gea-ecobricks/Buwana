@@ -116,11 +116,10 @@ $page_key = 'signup_3';
 <?php require_once("../footer-2026.php"); ?>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    let generatedCode = "";
+    let checkingCode = false;
+    let lastCheckedCode = '';
     const ecobricker_id = <?php echo json_encode($ecobricker_id); ?>;
-    let buwana_id = <?php echo json_encode($buwana_id); ?>;
     const lang = '<?php echo $lang; ?>';
-    const emailAddr = <?php echo json_encode($email_addr); ?>;
 
     let timeLeft = 60;
     const sendEmailForm = document.getElementById('send-email-code');
@@ -152,8 +151,7 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .then(data => {
             if (data.success) {
-                generatedCode = data.code;
-                buwana_id = data.buwana_id;
+                lastCheckedCode = '';
                 document.getElementById('first-send-form').style.display = 'none';
                 document.getElementById('second-code-confirm').style.display = 'block';
                 startTimer();
@@ -191,25 +189,51 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 1000);
     }
 
+    function showCodeError(message) {
+        codeFeedback.textContent = message;
+        codeFeedback.classList.add('error');
+        codeFeedback.classList.remove('success');
+        shakeElement(document.getElementById('code-form'));
+    }
+
+    // The code is verified on the server; it is never sent to the browser.
     function checkCode() {
         let enteredCode = '';
         codeBoxes.forEach(box => enteredCode += box.value.toUpperCase());
-        if (enteredCode.length === 5) {
-            if (generatedCode !== '' && enteredCode === generatedCode) {
+
+        // keyup also fires for Shift/arrows; don't spend an attempt re-sending the same code
+        if (enteredCode.length !== 5 || checkingCode || enteredCode === lastCheckedCode) return;
+        checkingCode = true;
+        lastCheckedCode = enteredCode;
+
+        fetch('confirm-email_process.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ code: enteredCode }),
+            credentials: 'same-origin'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
                 codeFeedback.textContent = feedbackMessages.confirmed;
                 codeFeedback.classList.add('success');
                 codeFeedback.classList.remove('error');
                 resendPara.style.display = 'none';
                 setTimeout(function() {
-                    window.location.href = 'signup-2.php?id=' + buwana_id + '&email=' + encodeURIComponent(emailAddr);
+                    window.location.href = data.redirect;
                 }, 300);
-            } else {
-                codeFeedback.textContent = feedbackMessages.incorrect;
-                codeFeedback.classList.add('error');
-                codeFeedback.classList.remove('success');
-                shakeElement(document.getElementById('code-form'));
+                return;
             }
-        }
+            checkingCode = false;
+            showCodeError(data.message === 'request_new_code'
+                ? 'Too many tries. Please request a new code.'
+                : feedbackMessages.incorrect);
+        })
+        .catch(() => {
+            checkingCode = false;
+            lastCheckedCode = ''; // nothing was checked; let the same code be retried
+            alert('A network error occurred. Please try again.');
+        });
     }
 
     codeBoxes.forEach((box, index) => {

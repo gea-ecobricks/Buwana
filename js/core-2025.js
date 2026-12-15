@@ -247,7 +247,9 @@ window.addEventListener('scroll', () => {
 
 
 
-function browserBack() {
+function browserBack(event) {
+    // Links use href="#": without this the "#" navigation cancels out the step back
+    if (event) event.preventDefault();
     window.history.back();
 }
 

@@ -44,6 +44,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if ($stmt_user->execute()) {
             $buwana_id = $buwana_conn->insert_id;
 
+            // Only this browser session may set the email/password (see signup-2_process.php)
+            $_SESSION['signup_owner_id'] = (int) $buwana_id;
+
             // open_id is the OIDC `sub`; set it now (it used to wait for signup-6),
             // matching the 'buwana_<id>' format signup-6 and token.php use.
             $buwana_conn->query("UPDATE users_tb SET open_id = CONCAT('buwana_', buwana_id) WHERE buwana_id = " . (int) $buwana_id . " AND (open_id IS NULL OR open_id = '')");

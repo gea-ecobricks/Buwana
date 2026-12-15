@@ -151,7 +151,7 @@ if (!empty($_SESSION['csrf_token'])): ?>
 
 
 
-<script src="../js/core-2025.js?v=3<?php echo ($version); ;?>"></script>
+<script src="../js/core-2025.js?v=4<?php echo ($version); ;?>"></script>
 
 
 <!--This enables the Light and Dark mode switching-->
