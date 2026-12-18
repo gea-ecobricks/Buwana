@@ -33,6 +33,9 @@ if (!$buwana_id || !is_numeric($buwana_id)) {
     die("⚠️ Invalid or missing Buwana ID.");
 }
 
+require_once '../includes/signup_guard.php';
+require_signup_owner($buwana_id);
+
 
 // 🧠 PART 1: Fetch user info
 $first_name = 'User';

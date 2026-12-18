@@ -45,6 +45,9 @@ if (!$buwana_id || !is_numeric($buwana_id)) {
     die("⚠️ Invalid or missing Buwana ID.");
 }
 
+require_once '../includes/signup_guard.php';
+require_signup_owner($buwana_id);
+
 // ✅ Check if signup is already completed
 if (!is_null($earthling_emoji) && trim($earthling_emoji) !== '') {
     $login_url = build_login_url($app_info['app_login_url'], [

@@ -44,6 +44,15 @@ if (!$buwana_id || !is_numeric($buwana_id)) {
 
 $buwana_id = (int) $buwana_id;
 
+require_once '../includes/signup_guard.php';
+require_signup_owner($buwana_id);
+
+// The email must have been confirmed in this session too (signup-3_process.php)
+if ((int) ($_SESSION['signup_verified_buwana_id'] ?? 0) !== $buwana_id) {
+    header('Location: signup-3.php?id=' . $buwana_id);
+    exit();
+}
+
 $selected_country_id  = $_POST['country_name'] ?? null; // this is the country_id
 $selected_language_id = $_POST['language_id'] ?? '';
 $earthling_emoji      = $_POST['earthling_emoji'] ?? '🌍';

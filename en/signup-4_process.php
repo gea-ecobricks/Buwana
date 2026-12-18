@@ -15,6 +15,9 @@ if (empty($buwana_id) || !is_numeric($buwana_id)) {
     exit();
 }
 
+require_once '../includes/signup_guard.php';
+require_signup_owner($buwana_id);
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $location_full = trim($_POST['location_full'] ?? '');
     $latitude = trim($_POST['latitude'] ?? '');
