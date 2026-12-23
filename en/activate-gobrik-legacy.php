@@ -144,7 +144,7 @@ $page_key = 'signup_1';
 <script>
 function confirmDeletion() {
     if (confirm("Are you certain you wish to delete your old GoBrik account? This cannot be undone.")) {
-        if (confirm("Ok. We'll delete your legacy GoBrik account. This does not affect ecobrick data archived in the brikchain, nor will it remove any Buwana account or Earthen newsletter subscription.")) {
+        if (confirm("Ok. We'll email you a link to confirm. Opening it lets you delete your legacy GoBrik account. This does not affect ecobrick data archived in the brikchain, nor will it remove any Buwana account or Earthen newsletter subscription.")) {
             document.getElementById('delete-account-form').submit();
         }
     }

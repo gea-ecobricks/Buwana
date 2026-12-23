@@ -2,7 +2,7 @@
 // Sends the activation code via MailGun API
 session_start();
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', 0);
 
 require '../vendor/autoload.php'; // Load Composer dependencies
 require_once("../buwanaconn_env.php");
@@ -97,9 +97,8 @@ if ($stmt_credential) {
                 $stmt_update->close();
 
                 if (sendVerificationCode($credential_key, $temp_code, $buwana_id)) {
+                    // Never return the code: receiving the email is the proof of identity.
                     $response['status'] = 'credfound';
-                    $response['buwana_id'] = $buwana_id;
-                    $response['2fa_code'] = $temp_code;
                     echo json_encode($response);
                     exit();
                 } else {

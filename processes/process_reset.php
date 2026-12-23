@@ -23,11 +23,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($token && $password && $confirmPassword) {
         if ($password === $confirmPassword && strlen($password) >= 6) {
             // Check if token is valid and fetch basic user info
-            $stmt = $buwana_conn->prepare("SELECT buwana_id, first_name, email FROM users_tb WHERE password_reset_token = ?");
+            $stmt = $buwana_conn->prepare("SELECT buwana_id, first_name, email FROM users_tb WHERE password_reset_token = ? AND password_reset_expires >= ?");
             if (!$stmt) {
                 die("Prepare statement failed: " . $buwana_conn->error);
             }
-            $stmt->bind_param("s", $token);
+            // Compared with PHP's clock, which reset_pass.php used to set the expiry
+            $now = date('Y-m-d H:i:s');
+            $stmt->bind_param("ss", $token, $now);
             $stmt->execute();
             $stmt->bind_result($buwana_id, $first_name, $email);
             $stmt->fetch();
@@ -60,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: ' . $redirect_url);
                 exit();
             } else {
-                echo '<script>alert("Invalid token. Please try reseting your password again."); window.location.href = "../' . $lang . '/login.php?app=' . urlencode($client_id) . '";</script>';
+                echo '<script>alert("This reset link is invalid or has expired. Please try resetting your password again."); window.location.href = "../' . $lang . '/login.php?app=' . urlencode($client_id) . '";</script>';
                 exit();
             }
         } else {

@@ -84,15 +84,17 @@ $token = isset($_GET['token']) ? trim($_GET['token']) : '';
 if ($status !== 'reset') {
     if ($token) {
         // Check if token is valid
-        $stmt = $buwana_conn->prepare("SELECT email FROM users_tb WHERE password_reset_token = ?");
-        $stmt->bind_param("s", $token);
+        $stmt = $buwana_conn->prepare("SELECT email FROM users_tb WHERE password_reset_token = ? AND password_reset_expires >= ?");
+        // Compared with PHP's clock, which reset_pass.php used to set the expiry
+        $now = date('Y-m-d H:i:s');
+        $stmt->bind_param("ss", $token, $now);
         $stmt->execute();
         $stmt->bind_result($email);
         $stmt->fetch();
         $stmt->close();
 
         if (!$email) {
-            echo '<script>alert("Invalid token. Please try again."); window.location.href = "login.php";</script>';
+            echo '<script>alert("This reset link is invalid or has expired. Please request a new one."); window.location.href = "login.php";</script>';
             exit();
         }
     } else {
