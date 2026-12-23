@@ -114,8 +114,10 @@ $sql = "SELECT a.app_display_name,
 <link rel="stylesheet" type="text/css" href="../styles/2026-panel-styles.css?v=<?php echo ($version); ;?>">
 
 <!-- Pre-paint color-mode applier: sets data-theme before themed CSS paints to
-     avoid a flash. Canonical key color_mode, legacy fallback. See docs/color-mode-policy.md -->
-<script>(function(){function ok(m){return m==="light"||m==="dark";}var m=null;try{var s=localStorage.getItem("color_mode");if(ok(s)){m=s;}else{var l=localStorage.getItem("dark-mode-toggle")||localStorage.getItem("user_dark_mode");if(ok(l)){m=l;}}}catch(e){}if(!m){m=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}try{localStorage.setItem("color_mode",m);}catch(e){}document.documentElement.setAttribute("data-theme",m);})();</script>
+     avoid a flash. Canonical key color_mode, legacy fallback. Also written to
+     dark-mode-toggle, the only key mode-toggle.mjs.js reads: if the two differ, the
+     toggle loads the wrong stylesheet. See docs/color-mode-policy.md -->
+<script>(function(){function ok(m){return m==="light"||m==="dark";}var m=null;try{var s=localStorage.getItem("color_mode");if(ok(s)){m=s;}else{var l=localStorage.getItem("dark-mode-toggle")||localStorage.getItem("user_dark_mode");if(ok(l)){m=l;}}}catch(e){}if(!m){m=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light";}try{localStorage.setItem("color_mode",m);localStorage.setItem("dark-mode-toggle",m);}catch(e){}document.documentElement.setAttribute("data-theme",m);})();</script>
 
 <?php
 // Page-wide CSRF token for state-changing fetches (e.g. footer-2026.php's
@@ -133,6 +135,9 @@ if (!empty($_SESSION['csrf_token'])): ?>
  <!--Stylesheets for light and dark mode.  They need to be called here-->
 <link rel="stylesheet" href="../styles/mode-light.css?v=1<?php echo ($version); ;?>" media="(prefers-color-scheme: no-preference), (prefers-color-scheme: light)">
 <link rel="stylesheet" href="../styles/mode-dark.css?v=1<?php echo ($version); ;?>" media="(prefers-color-scheme: dark)">
+<!-- Until mode-toggle.mjs.js loads, make the stylesheets follow data-theme rather than
+     the OS. "prefers-color-scheme" stays in each media value: the toggle finds them by it. -->
+<script>(function(){var t=document.documentElement.getAttribute("data-theme");["light","dark"].forEach(function(c){document.querySelectorAll('link[rel="stylesheet"][media*="prefers-color-scheme"][href*="mode-'+c+'.css"]').forEach(function(l){l.media=c===t?"all, (prefers-color-scheme: "+c+")":"(max-width: 0px) and (prefers-color-scheme: "+c+")";});});})();</script>
 
 <link rel="stylesheet" type="text/css" href="../styles/footer.css?v=<?php echo ($version); ;?>">
 

@@ -56,6 +56,9 @@ $mode                  = $_GET['mode'] ?? null;
 if (!in_array($mode, ['light', 'dark'], true)) {
     $mode = null;
 }
+// mode_source=system: the client is showing its device's default, not something the
+// user chose. Match it on our pages, but don't save it as their preference.
+$mode_is_choice        = ($_GET['mode_source'] ?? '') !== 'system';
 
 // --- Basic parameter validation
 if (!$client_id || !$response_type || !$redirect_uri || !$state || !$nonce) {
@@ -150,7 +153,8 @@ if (!isset($_SESSION['user_id'])) {
         'lang' => $lang,
         'code_challenge' => $code_challenge,
         'code_challenge_method' => $code_challenge_method,
-        'mode' => $mode
+        'mode' => $mode,
+        'mode_source' => $mode_is_choice ? null : 'system'
     ];
     $login_redirect = "/$lang/login.php";
     if ($mode) $login_redirect .= '?mode=' . urlencode($mode);
@@ -163,7 +167,7 @@ $user_id = $_SESSION['user_id'];
 
 // --- Persist canonical color mode (source of truth) if the client supplied a
 // fresh preference via ?mode=. Last write wins. See docs/color-mode-policy.md
-if ($mode !== null) {
+if ($mode !== null && $mode_is_choice) {
     $stmt = $buwana_conn->prepare("UPDATE users_tb SET color_mode = ? WHERE buwana_id = ?");
     $stmt->bind_param("si", $mode, $user_id);
     $stmt->execute();
@@ -172,7 +176,7 @@ if ($mode !== null) {
 
 // --- Resolve the color mode to send back to the client. Prefer the freshly
 // supplied ?mode=, else the stored canonical value, else 'light'.
-$return_mode = $mode;
+$return_mode = $mode_is_choice ? $mode : null;
 if ($return_mode === null) {
     $stmt = $buwana_conn->prepare("SELECT color_mode FROM users_tb WHERE buwana_id = ?");
     $stmt->bind_param("i", $user_id);

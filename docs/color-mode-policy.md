@@ -69,9 +69,14 @@ The client appends its current mode and language to the `/authorize` request:
 /authorize?...&mode=dark&lang=en
 ```
 
+If the user has never chosen a mode, the client still sends the one it is
+displaying (its OS default) and adds `mode_source=system`. Buwana then matches
+it on the login pages but does not save it as the user's preference.
+
 Buwana's `authorize.php`:
 1. Validates `mode ∈ {light, dark}` and `lang` against supported locales.
-2. If the user is **logged in** and `mode` is present, updates
+2. If the user is **logged in** and `mode` is present without
+   `mode_source=system`, updates
    `users_tb.color_mode` (a fresh client-side toggle is a real preference
    expression — last write wins).
 3. Carries `mode`/`lang` into `pending_oauth_request` so they survive the login

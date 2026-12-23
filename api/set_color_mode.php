@@ -43,7 +43,7 @@ if (preg_match('/^Bearer\s/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
     $buwana_id = $auth['buwana_id'];
 } else {
     $buwana_id = $_SESSION['buwana_id'] ?? null;
-    if (!$buwana_id) {
+    if (!$buwana_id && empty($_SESSION['pending_oauth_request'])) {
         api_error('not_authenticated', 401);
     }
 
@@ -57,6 +57,17 @@ if (preg_match('/^Bearer\s/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
 $mode = $input['mode'] ?? null;
 if (!in_array($mode, ['light', 'dark'], true)) {
     api_error('invalid_mode', 422);
+}
+
+// Toggled on a login page: the waiting authorize request must carry the new
+// choice, or the mode the client first sent would overwrite it after login.
+if (!empty($_SESSION['pending_oauth_request'])) {
+    $_SESSION['pending_oauth_request']['mode'] = $mode;
+    unset($_SESSION['pending_oauth_request']['mode_source']);
+}
+if (!$buwana_id) {
+    api_json(['status' => 'succeeded', 'color_mode' => $mode]);
+    exit;
 }
 
 $stmt = $buwana_conn->prepare("UPDATE users_tb SET color_mode = ? WHERE buwana_id = ?");
