@@ -9,7 +9,8 @@ $currentClientId = $input['client_id'] ?? ($_SESSION['client_id'] ?? null);
 $currentApp = null;
 
 if ($currentClientId) {
-    $stmt = $buwana_conn->prepare('SELECT * FROM apps_tb WHERE client_id = ?');
+    // This row is sent to the browser: never select client_secret or jwt_private_key here.
+    $stmt = $buwana_conn->prepare('SELECT app_id, app_name, app_display_name, client_id, app_square_icon_url, app_slogan FROM apps_tb WHERE client_id = ?');
     if ($stmt) {
         $stmt->bind_param('s', $currentClientId);
         if ($stmt->execute()) {

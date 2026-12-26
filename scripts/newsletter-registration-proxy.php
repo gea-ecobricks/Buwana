@@ -16,7 +16,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // Split API Key into ID and Secret
-$apiKey = '662e2789d27acf008a250c99:cd1a8de113c3e3d984c6926727b2a7c1ed671b425f616119b3b37a377254634a';
+$apiKey = (string) getenv('EARTHEN_KEY');
+if (strpos($apiKey, ':') === false) {
+    error_log('EARTHEN_KEY is not set.');
+    http_response_code(500);
+    exit(json_encode(['error' => 'Newsletter sign-up is unavailable.']));
+}
 list($id, $secret) = explode(':', $apiKey);
 
 // Prepare the header and payload

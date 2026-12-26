@@ -155,8 +155,10 @@ $stmt->bind_result($total_connections);
 $stmt->fetch();
 $stmt->close();
 
+// The user list is for the app's owners only. Keep the column list explicit: the whole row is
+// written into the page, so never select password hashes, reset tokens, birth dates or locations.
 $recent_users = [];
-$stmt = $buwana_conn->prepare("SELECT u.*, cn.country_name FROM users_tb u JOIN user_app_connections_tb uc ON u.buwana_id = uc.buwana_id LEFT JOIN countries_tb cn ON u.country_id = cn.country_id WHERE uc.client_id = ? AND uc.status = 'registered' ORDER BY u.created_at DESC LIMIT 100");
+$stmt = !$is_owner ? false : $buwana_conn->prepare("SELECT u.full_name, u.email, u.account_status, u.created_at, u.earthling_emoji, cn.country_name FROM users_tb u JOIN user_app_connections_tb uc ON u.buwana_id = uc.buwana_id LEFT JOIN countries_tb cn ON u.country_id = cn.country_id WHERE uc.client_id = ? AND uc.status = 'registered' ORDER BY u.created_at DESC LIMIT 100");
 if ($stmt) {
     $stmt->bind_param('s', $app['client_id']);
     $stmt->execute();
@@ -308,6 +310,7 @@ if ($is_owner) {
     </div>
 
 
+<?php if ($is_owner): ?>
       <table id="userTable" class="display" style="width:100%">
         <thead>
           <tr>
@@ -332,6 +335,7 @@ if ($is_owner) {
           <?php endforeach; ?>
         </tbody>
       </table>
+<?php endif; ?>
 
 <?php if ($is_owner): ?>
       <div class="edit-app-params dashboard-module" style="margin-top:20px;">
