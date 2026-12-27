@@ -455,7 +455,7 @@ document.addEventListener('DOMContentLoaded', function() {
       addBtn.disabled = true;
       addBtn.dataset.id = '';
       if (q.length < 3) { resultsBox.style.display = 'none'; return; }
-      fetch('../api/search_app_users.php?q=' + encodeURIComponent(q))
+      fetch('../api/search_app_users.php?app_id=<?= intval($app_id) ?>&q=' + encodeURIComponent(q))
         .then(r => r.json())
         .then(list => {
           if (!list.length) { resultsBox.style.display = 'none'; return; }

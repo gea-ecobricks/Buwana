@@ -46,16 +46,10 @@ These bugs can be exploited immediately and may result in account takeover, data
 
 ---
 
-### claude — Hardcoded `app_id = 5` in User Search API
+### ~~BUG-06 — Hardcoded `app_id = 5` in User Search API~~ ✓ FIXED
 - **Component**: App Manager (BAM)
-- **Files**: `api/search_app_users.php` (line 16)
-- **Description**: The SQL query hardcodes `app_id = 5` regardless of the requesting user's app context:
-  ```sql
-  WHERE a.app_id = 5 AND u.full_name LIKE CONCAT('%', ?, '%')
-  ```
-  No authorization check validates that the calling user has rights to app 5.
-- **Impact**: Any authenticated user can enumerate all users connected to app 5, regardless of which app they actually manage. This is both an authorization failure and a data breach risk.
-- **Fix**: Derive the `app_id` from the authenticated session context (or a validated POST parameter), and verify that `$_SESSION['buwana_id']` is an owner of that app before executing the query.
+- **Files**: `api/search_app_users.php`, `en/app-view.php`
+- **Fixed**: The search now requires a logged-in session (401) and ownership of the app named in `app_id` (403), and returns only people connected to that app. LIKE wildcards in the search text are escaped.
 
 ---
 
