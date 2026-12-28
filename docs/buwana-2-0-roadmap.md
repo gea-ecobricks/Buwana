@@ -1,6 +1,6 @@
 # Buwana 2.0 roadmap
 
-Updated December 27, 2026
+Updated December 28th, 2026
 
 This is the plan for moving from Buwana 1.0, the PHP system in this repository, to **Buwana 2.0**: a new login server, in a [new repository](https://github.com/gea-ecobricks/Buwana-org), at a new address, `buwana.org`.
 
