@@ -76,6 +76,7 @@ auth_log("Token request received");
 // Allowed front-end origins that may call /token
 $allowedOrigins = [
     "https://earthcal.app",
+    "https://beta.earthcal.app",
     "https://gobrik.com",
     "https://ecobricks.org",
     "https://learning.ecobricks.org",

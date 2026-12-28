@@ -5,6 +5,7 @@ require_once __DIR__ . '/../buwanaconn_env.php';
 // Allow cross-origin requests from trusted apps
 $allowed_origins = [
     'https://earthcal.app',
+    'https://beta.earthcal.app',
     'https://gobrik.com',
     'https://ecobricks.org',
     'https://learning.ecobricks.org',
