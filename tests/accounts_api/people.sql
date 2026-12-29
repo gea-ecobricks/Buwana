@@ -27,4 +27,7 @@ INSERT INTO credentials_tb (buwana_id, credential_type, credential_key, last_log
   (101, 'e-mail address', 'maya@example.org', '2025-06-01 08:30:00'),
   (102, 'e-mail address', 'budi@example.org', '2025-06-01 08:30:00'),
   (101, 'e-mail address', 'shared@example.org', '2025-06-01 08:30:00'),
-  (102, 'e-mail address', 'shared@example.org', '2025-06-01 08:30:00');
+  (102, 'e-mail address', 'shared@example.org', '2025-06-01 08:30:00'),
+  -- A login left behind by a deleted account.
+  (102, 'e-mail address', 'reused@example.org', '2025-06-01 08:30:00'),
+  (999, 'e-mail address', 'reused@example.org', '2025-06-01 08:30:00');

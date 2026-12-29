@@ -3,8 +3,10 @@
  * Private accounts API for Buwana 2.0 (buwana.org), used until 1.0 retires.
  *
  * Only 2.0's server may call it. Accounts and password hashes stay here: 2.0
- * asks one question at a time, about one person, and nothing can be listed or
- * searched. The other half is src/accounts.ts in the Buwana-org repository.
+ * asks one question at a time, about one person, and there is no list or search.
+ * But most IDs are buwana_<number>, so anyone with the key could try them all:
+ * guard it, and fill in $accounts_api_ips once 2.0's server has an address.
+ * The other half is src/accounts.ts in the Buwana-org repository.
  *
  * POST JSON, with the shared key in the X-Buwana-Key header:
  *   {"action": "find", "subject": "<open_id, or buwana_<id>>"}
@@ -102,13 +104,13 @@ function log_in(
     $rows = accounts_query(
         $db,
         'SELECT u.buwana_id, u.password_hash
-           FROM credentials_tb c JOIN users_tb u ON u.buwana_id = c.buwana_id
+           FROM credentials_tb c LEFT JOIN users_tb u ON u.buwana_id = c.buwana_id
           WHERE c.credential_key = ? LIMIT 2',
         's',
         [$credential]
     )->get_result()->fetch_all(MYSQLI_ASSOC);
 
-    // Refuse a credential that belongs to more than one account.
+    // Refuse a credential with more than one row, even one left by a deleted account, as 1.0 does.
     $match = $allowed && count($rows) === 1 && $rows[0]['password_hash'] ? $rows[0] : null;
 
     // Without a match, check a hash nobody uses, so an unknown person's reply isn't faster.
@@ -174,8 +176,14 @@ try {
     } else {
         api_error('invalid_request', 400);
     }
+    // Check here, because api_json would send an empty 200 if this failed.
+    json_encode($account, JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
     error_log('[buwana2_accounts] ' . get_class($error) . ' ' . $error->getCode() . ' at line ' . $error->getLine());
-    api_error('server_error', 500);
+    // 1267: the text has characters the column can't hold, so it can't be anybody's.
+    if (!$error instanceof mysqli_sql_exception || $error->getCode() !== 1267) {
+        api_error('server_error', 500);
+    }
+    $account = null;
 }
 api_json(['account' => $account]);

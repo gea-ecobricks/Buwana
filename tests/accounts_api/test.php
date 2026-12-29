@@ -105,6 +105,8 @@ check('does not find a person by an ID they have outgrown', find('buwana_101') =
 check('does not ignore letter case', find('7D9F3C1E-MADE-UP-OPEN-ID') === null);
 check('does not find a number alone', find('102') === null);
 check('treats SQL as text', find("' OR 1=1 -- ") === null);
+$nobody = [200, '{"account":null}'];
+check('does not find an ID the table cannot hold', send(request(['action' => 'find', 'subject' => '🐢']))[0] === $nobody);
 
 // Logging in
 check('logs in with the right password', log_in('maya@example.org') === $expected);
@@ -115,6 +117,8 @@ check('counts the login on the account', $count === '1');
 $replies = send(login_request('budi@example.org', 'wrong'), login_request('nobody@example.org', 'wrong'));
 check('replies the same way to a wrong password and an unknown person', $replies[0] === $replies[1] && $replies[0][0] === 200);
 check('refuses an email that belongs to two accounts', log_in('shared@example.org') === null);
+check('refuses an email that a deleted account also left behind', log_in('reused@example.org') === null);
+check('treats an email the table cannot hold as unknown', send(login_request('名前@example.org'))[0] === $nobody);
 
 // The limit: budi has 1 failed try so far.
 $guesses = array_map(fn($i) => login_request('budi@example.org', "guess $i"), range(1, 20));
@@ -127,6 +131,11 @@ check('unlocks after 10 minutes', (log_in('budi@example.org')['buwanaId'] ?? 0) 
 // Faults
 $reply = send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Broken-Database: 1']))[0];
 check('says nothing about a database fault', $reply === [500, '{"error":"server_error"}']);
+$db->set_charset('utf8mb4');
+$db->query("UPDATE users_tb SET first_name = 'José' WHERE buwana_id = 101");
+$reply = send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Latin1: 1']))[0];
+$db->query("UPDATE users_tb SET first_name = 'Maya' WHERE buwana_id = 101");
+check('says so when a reply cannot be written as JSON', $reply === [500, '{"error":"server_error"}']);
 
 echo $failed ? "\nRESULT: $failed failed\n" : "\nRESULT: all passed\n";
 exit($failed ? 1 : 0);
