@@ -46,6 +46,7 @@ The repository contains two distinct systems:
 │   ├── signup-1.php           # 7-step user signup wizard (signup-1 through signup-7)
 │   └── app-connect.php        # Connect existing user to an app
 ├── api/                       # Internal JSON API endpoints
+│   └── buwana2_accounts.php   # Private accounts API for Buwana 2.0's server only
 ├── scripts/                   # Form-processing backend scripts
 │   ├── create_app.php         # Handles app creation (generates client_id, keypair)
 │   └── create_user.php        # Handles new user creation in client apps
@@ -179,6 +180,8 @@ Shared contract between Buwana and every client app, specified in `docs/color-mo
 composer install
 vendor/bin/phpunit
 ```
+
+The accounts API for Buwana 2.0 has its own tests, which need only Docker: see `tests/accounts_api/compose.yaml`. Its replies must keep matching `src/accounts.ts` in the Buwana-org repository.
 
 ---
 

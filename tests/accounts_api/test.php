@@ -1,0 +1,132 @@
+<?php
+// Tests api/buwana2_accounts.php. Run it with compose.yaml, never on the live server.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit();
+}
+
+const KEY = 'test-only-key-test-only-key-test-only-key';
+const PASSWORD = 'made-up-password';
+
+$db = new mysqli('db', 'root', 'test-only', 'buwana_test');
+$failed = 0;
+
+function check(string $name, bool $ok): void
+{
+    global $failed;
+    $failed += $ok ? 0 : 1;
+    echo ($ok ? 'PASS  ' : 'FAIL  ') . $name . "\n";
+}
+
+function request(array $body, array $headers = ['X-Buwana-Key: ' . KEY], string $method = 'POST')
+{
+    $curl = curl_init('http://api:8000/api/buwana2_accounts.php');
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_POSTFIELDS => json_encode($body),
+        CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $headers),
+    ]);
+    return $curl;
+}
+
+/** Sends the requests at the same time. Returns [status, body] for each. */
+function send(...$requests): array
+{
+    $multi = curl_multi_init();
+    foreach ($requests as $request) {
+        curl_multi_add_handle($multi, $request);
+    }
+    do {
+        curl_multi_exec($multi, $running);
+        curl_multi_select($multi);
+    } while ($running);
+    return array_map(
+        fn($r) => [curl_getinfo($r, CURLINFO_RESPONSE_CODE), curl_multi_getcontent($r)],
+        $requests
+    );
+}
+
+function login_request(string $credential, string $password = PASSWORD)
+{
+    return request(['action' => 'log_in', 'credential' => $credential, 'password' => $password]);
+}
+
+function find(string $subject): ?array
+{
+    [[, $reply]] = send(request(['action' => 'find', 'subject' => $subject]));
+    return json_decode($reply, true)['account'];
+}
+
+function log_in(string $credential, string $password = PASSWORD): ?array
+{
+    [[, $reply]] = send(login_request($credential, $password));
+    return json_decode($reply, true)['account'];
+}
+
+function credential(string $key): array
+{
+    global $db;
+    return $db->query("SELECT * FROM credentials_tb WHERE credential_key = '$key'")->fetch_assoc();
+}
+
+// Start afresh, because Buwana 2.0's tests may have used these accounts.
+$db->query('UPDATE credentials_tb SET times_used = 0, failed_password_count = 0, failed_last_tm = NULL');
+$db->query('UPDATE users_tb SET login_count = 0');
+
+$find_maya = ['action' => 'find', 'subject' => '7d9f3c1e-made-up-open-id'];
+
+// Who may call
+check('refuses a call without the key', send(request($find_maya, []))[0] === [401, '{"error":"not_allowed"}']);
+check('refuses a wrong key', send(request($find_maya, ['X-Buwana-Key: wrong']))[0][0] === 401);
+check('refuses GET', send(request($find_maya, method: 'GET'))[0][0] === 405);
+check(
+    'refuses an address that is not on the list',
+    send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Address-List: 192.0.2.1']))[0][0] === 403
+);
+check('refuses an unknown action', send(request(['action' => 'list']))[0][0] === 400);
+check('refuses a missing password', send(login_request('maya@example.org', ''))[0][0] === 400);
+check('refuses a value that is not text', send(request(['action' => 'find', 'subject' => ['x']]))[0][0] === 400);
+
+// Finding a person
+$expected = [
+    'buwanaId' => 101, 'openId' => '7d9f3c1e-made-up-open-id', 'email' => 'maya@example.org',
+    'firstName' => 'Maya', 'lastName' => 'Test', 'emoji' => '🐢', 'colorMode' => 'dark',
+    'createdAt' => '2025-06-01 08:30:00', 'role' => 'user', 'geaStatus' => 'null', 'profilePic' => 'null',
+    'birthDate' => '1990-02-03', 'timeZone' => 'Etc/GMT', 'brikcoinBalance' => '12.50000',
+    'connectedAppIds' => null, 'communityId' => 7, 'locationFull' => 'Test Town, Philippines',
+    'locationWatershed' => 'Test River', 'watershedId' => 3, 'language' => 'English',
+    'country' => 'Philippines', 'continent' => 'Asia', 'community' => 'Test Village',
+    'watershed' => 'Test River',
+];
+check('sends exactly the agreed details, and no password hash', find('7d9f3c1e-made-up-open-id') === $expected);
+check('finds an older account by buwana_<id>', (find('buwana_102')['buwanaId'] ?? 0) === 102);
+check('does not find a person by an ID they have outgrown', find('buwana_101') === null);
+check('does not ignore letter case', find('7D9F3C1E-MADE-UP-OPEN-ID') === null);
+check('does not find a number alone', find('102') === null);
+check('treats SQL as text', find("' OR 1=1 -- ") === null);
+
+// Logging in
+check('logs in with the right password', log_in('maya@example.org') === $expected);
+$row = credential('maya@example.org');
+check('counts the login, and clears the failed tries', $row['times_used'] === '1' && $row['failed_password_count'] === '0');
+$count = $db->query('SELECT login_count FROM users_tb WHERE buwana_id = 101')->fetch_row()[0];
+check('counts the login on the account', $count === '1');
+$replies = send(login_request('budi@example.org', 'wrong'), login_request('nobody@example.org', 'wrong'));
+check('replies the same way to a wrong password and an unknown person', $replies[0] === $replies[1] && $replies[0][0] === 200);
+check('refuses an email that belongs to two accounts', log_in('shared@example.org') === null);
+
+// The limit: budi has 1 failed try so far.
+$guesses = array_map(fn($i) => login_request('budi@example.org', "guess $i"), range(1, 20));
+send(...$guesses);
+check('stops after 5 tries, even at the same time', credential('budi@example.org')['failed_password_count'] === '5');
+check('refuses the right password while locked', log_in('budi@example.org') === null);
+$db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUTE WHERE credential_key = 'budi@example.org'");
+check('unlocks after 10 minutes', (log_in('budi@example.org')['buwanaId'] ?? 0) === 102);
+
+// Faults
+$reply = send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Broken-Database: 1']))[0];
+check('says nothing about a database fault', $reply === [500, '{"error":"server_error"}']);
+
+echo $failed ? "\nRESULT: $failed failed\n" : "\nRESULT: all passed\n";
+exit($failed ? 1 : 0);

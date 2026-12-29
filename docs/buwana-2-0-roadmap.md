@@ -73,7 +73,7 @@ flowchart TB
     new --> b2
     old --> b1
     b2 --> db2
-    b2 -->|encrypted link| db1
+    b2 -->|private accounts API| b1
     b1 --> db1
 ```
 
@@ -115,8 +115,8 @@ This repository stays the home of 1.0 until the last app has moved. Then it is a
 
 **Bridge changes to make here**
 
-- [ ] A database user for 2.0 that can reach only `users_tb`, `credentials_tb`, `communities_tb`, `user_app_connections_tb`, and lookup tables such as `countries_tb` and `languages_tb`
-- [ ] An encrypted connection to the database from the new server
+- [x] A small private accounts API, [`api/buwana2_accounts.php`](../api/buwana2_accounts.php), that only 2.0's server can call. It replaces the encrypted database link we first planned
+- [ ] Deploy it, with its settings file `accounts_api_env.php` on the server
 - [ ] A new `idauth` column in `users_tb`, sent to apps by [`token.php`](../token.php) and [`userinfo.php`](../userinfo.php)
 - [ ] A notice in the README pointing to the new repository
 
@@ -163,12 +163,12 @@ Phases 2 and 3 can run side by side. Everything else depends on the phase before
 - [ ] Set up automatic checks: types, tests, code style and dependency alerts
 - [ ] Set up the server, with a separate test copy that has its own database and made-up accounts
 - [ ] Point `buwana.org` at the server, with HTTPS. Protect the domain account with two-step login, a registrar lock and automatic renewal
-- [ ] Prove that the server can reach 1.0's database over an encrypted link
+- [ ] Prove that the server can reach 1.0's accounts through the private accounts API
 - [ ] Set up nightly backups, and restore one to prove they work
 - [ ] Bring 1.0's security up to date, including fresh signing keys and app secrets
 - [ ] Agree on a private place to report and track security problems
 
-**Done when:** a "hello" page runs at `https://buwana.org`, a merged change reaches the test copy automatically, and the test copy can read a made-up account through the encrypted link.
+**Done when:** a "hello" page runs at `https://buwana.org`, a merged change reaches the test copy automatically, and the test copy can read a made-up account through the accounts API.
 
 ### Phase 1: Core login
 
@@ -432,7 +432,7 @@ An app switches back by restoring its old settings. This works because accounts 
 
 | Risk | What we do about it |
 | --- | --- |
-| 1.0's hosting doesn't allow an encrypted database link | The database doesn't offer encryption today (checked December 27, 2026). Ask the host to turn it on, or use an SSH tunnel. The fallback is a small private accounts API in 1.0 |
+| The accounts API in 1.0 is misused | Only a server with the key can call it, it answers about one person at a time, and it never sends password hashes. Limit it to 2.0's address once the server exists |
 | Someone's ID differs between servers, and they lose their data in an app | Compare IDs for test accounts, then for every account before each move |
 | A fault in 2.0 locks everyone out | Move one app at a time, keep the way back ready, and keep the login server small |
 | 2.0 depends on 1.0's database during the move | Watch both, and make sure 2.0 shows a clear message if the link fails |
@@ -446,7 +446,7 @@ An app switches back by restoring its old settings. This works because accounts 
 **Before Phase 1**
 
 - [x] **Permanent address.** `https://buwana.org`. Every token names it, so it can't easily change later
-- [ ] **Database link.** Will 1.0's hosting allow it? Not as set up today: the database is reachable but doesn't offer encryption. Next, ask the host about encryption and SSH tunnels. If neither works, build the accounts API
+- [x] **Database link.** Not used. 1.0's database doesn't offer encryption, so 2.0 asks 1.0's private accounts API instead
 - [x] **Server.** Its own VPS
 - [x] **Repository.** [`gea-ecobricks/Buwana-org`](https://github.com/gea-ecobricks/Buwana-org)
 - [x] **Licence.** The same as 1.0: GPL v3 for code and CC BY-SA 4.0 for content

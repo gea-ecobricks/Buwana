@@ -1,0 +1,34 @@
+# Tests api/buwana2_accounts.php against a throwaway copy of the live tables. From the repository's root:
+#   docker compose -f tests/accounts_api/compose.yaml run --rm --build test
+#   docker compose -f tests/accounts_api/compose.yaml down
+# To let Buwana 2.0's own tests use it, start it on port 3321 instead:
+#   docker compose -f tests/accounts_api/compose.yaml up --detach --wait api
+name: buwana1-accounts-api
+services:
+  db:
+    image: mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: test-only
+      MARIADB_DATABASE: buwana_test
+    tmpfs: [/var/lib/mysql]
+    volumes:
+      - ./tables.sql:/docker-entrypoint-initdb.d/1.sql:ro
+      - ./people.sql:/docker-entrypoint-initdb.d/2.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 1s
+      retries: 90
+  api:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:3321:8000"]
+    volumes: ["../../api:/web/api:ro", "../../includes:/web/includes:ro"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]
+      interval: 1s
+      retries: 30
+  test:
+    build: .
+    depends_on: { api: { condition: service_healthy } }
+    volumes: ["./test.php:/web/test.php:ro"]
+    command: php /web/test.php
