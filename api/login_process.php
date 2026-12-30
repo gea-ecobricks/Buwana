@@ -1,5 +1,6 @@
 <?php
 require_once '../buwanaconn_env.php';
+require_once __DIR__ . '/../includes/login_attempts.php';
 
 error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
 ini_set('display_errors', '0'); // Suppress in production
@@ -90,32 +91,15 @@ try {
     $stmtAuth->fetch();
     $stmtAuth->close();
 
-    // Check recent failed attempts
-    $sql_failed = "SELECT failed_last_tm, failed_password_count FROM credentials_tb WHERE credential_key = ?";
-    $stmt_failed = $buwana_conn->prepare($sql_failed);
-    if ($stmt_failed) {
-        $stmt_failed->bind_param('s', $credential_key);
-        $stmt_failed->execute();
-        $stmt_failed->bind_result($failed_last_tm, $failed_password_count);
-        $stmt_failed->fetch();
-        $stmt_failed->close();
-
-        $current_time = new DateTime();
-        $last_failed_time = $failed_last_tm ? new DateTime($failed_last_tm) : null;
-
-        if ($last_failed_time && $current_time->getTimestamp() - $last_failed_time->getTimestamp() <= 600 && $failed_password_count >= 5) {
-            http_response_code(429);
-            echo json_encode(['success' => false, 'message' => 'too_many_attempts']);
-            exit();
-        }
-
-        if (is_null($last_failed_time) || $current_time->getTimestamp() - $last_failed_time->getTimestamp() > 600) {
-            $failed_password_count = 0;
-        }
-    }
-
     if (!$buwana_id) {
         echo json_encode(['success' => false, 'message' => 'invalid_credential']);
+        exit();
+    }
+
+    // Count the try before checking the password
+    if (!claim_login_attempt($buwana_conn, $credential_key)) {
+        http_response_code(429);
+        echo json_encode(['success' => false, 'message' => 'too_many_attempts']);
         exit();
     }
 
@@ -131,33 +115,7 @@ try {
     $stmtUserPass->close();
 
     if (!$buwana_id || !password_verify($password, $password_hash)) {
-        // Password verification failed: log the failed attempt
-        $sql_check_failed = "SELECT failed_last_tm, failed_password_count FROM credentials_tb WHERE credential_key = ?";
-        $stmt_check_failed = $buwana_conn->prepare($sql_check_failed);
-        $stmt_check_failed->bind_param('s', $credential_key);
-        $stmt_check_failed->execute();
-        $stmt_check_failed->bind_result($failed_last_tm, $failed_password_count);
-        $stmt_check_failed->fetch();
-        $stmt_check_failed->close();
-
-        $current_time = new DateTime();
-        $last_failed_time = $failed_last_tm ? new DateTime($failed_last_tm) : null;
-
-        if (is_null($last_failed_time) || $current_time->getTimestamp() - $last_failed_time->getTimestamp() > 600) {
-            $failed_password_count = 0;
-        }
-
-        $failed_password_count += 1;
-
-        $sql_update_failed = "UPDATE credentials_tb SET failed_last_tm = NOW(), failed_password_count = ? WHERE credential_key = ?";
-        $stmt_update_failed = $buwana_conn->prepare($sql_update_failed);
-        if ($stmt_update_failed) {
-            $stmt_update_failed->bind_param('is', $failed_password_count, $credential_key);
-            $stmt_update_failed->execute();
-            $stmt_update_failed->close();
-        }
-
-        if ($failed_password_count >= 5) {
+        if (login_attempts_used_up($buwana_conn, $credential_key)) {
             http_response_code(429);
             echo json_encode(['success' => false, 'message' => 'too_many_attempts']);
         } else {
@@ -183,7 +141,7 @@ try {
     $stmt_update_user->execute();
     $stmt_update_user->close();
 
-    $sql_update_credential = "UPDATE credentials_tb SET last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = ?";
+    $sql_update_credential = "UPDATE credentials_tb SET failed_password_count = 0, last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = ?";
     $stmt_update_credential = $buwana_conn->prepare($sql_update_credential);
     $stmt_update_credential->bind_param('i', $buwana_id);
     $stmt_update_credential->execute();

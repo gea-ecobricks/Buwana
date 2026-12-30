@@ -3,6 +3,7 @@ require_once '../earthenAuth_helper.php';
 require_once '../vendor/autoload.php';
 require_once '../gobrikconn_env.php';
 require_once '../buwanaconn_env.php';
+require_once __DIR__ . '/../includes/login_attempts.php';
 
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -77,28 +78,11 @@ if ($stmt_credential) {
         $stmt_credential->fetch();
         $stmt_credential->close();
 
-        // Check recent failed attempts
-        $sql_failed = "SELECT failed_last_tm, failed_password_count FROM credentials_tb WHERE credential_key = ?";
-        $stmt_failed = $buwana_conn->prepare($sql_failed);
-        if ($stmt_failed) {
-            $stmt_failed->bind_param('s', $credential_key);
-            $stmt_failed->execute();
-            $stmt_failed->bind_result($failed_last_tm, $failed_password_count);
-            $stmt_failed->fetch();
-            $stmt_failed->close();
-
-            $current_time = new DateTime();
-            $last_failed_time = $failed_last_tm ? new DateTime($failed_last_tm) : null;
-
-            if ($last_failed_time && $current_time->getTimestamp() - $last_failed_time->getTimestamp() <= 600 && $failed_password_count >= 5) {
-                auth_log('Too many recent failed attempts');
-                header("Location: ../$lang/login.php?app=" . urlencode($client_id) . "&status=too_many_attempts&key=" . urlencode($credential_key));
-                exit();
-            }
-
-            if (is_null($last_failed_time) || $current_time->getTimestamp() - $last_failed_time->getTimestamp() > 600) {
-                $failed_password_count = 0;
-            }
+        // Count the try before checking the password
+        if (!claim_login_attempt($buwana_conn, $credential_key)) {
+            auth_log('Too many recent failed attempts');
+            header("Location: ../$lang/login.php?app=" . urlencode($client_id) . "&status=too_many_attempts&key=" . urlencode($credential_key));
+            exit();
         }
 
         // Fetch user
@@ -118,7 +102,7 @@ if ($stmt_credential) {
 
                     // Successful login, update login stats
                     $buwana_conn->query("UPDATE users_tb SET last_login = NOW(), login_count = login_count + 1 WHERE buwana_id = $buwana_id");
-                    $buwana_conn->query("UPDATE credentials_tb SET last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = $buwana_id");
+                    $buwana_conn->query("UPDATE credentials_tb SET failed_password_count = 0, last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = $buwana_id");
 
                     // Unified session user ID for OIDC
                     $_SESSION['user_id'] = $buwana_id;
@@ -267,35 +251,7 @@ if ($stmt_credential) {
                 } else {
                     auth_log('Invalid password');
 
-                    // Update failed attempt counters
-                    $sql_check_failed = "SELECT failed_last_tm, failed_password_count FROM credentials_tb WHERE credential_key = ?";
-                    $stmt_check_failed = $buwana_conn->prepare($sql_check_failed);
-                    if ($stmt_check_failed) {
-                        $stmt_check_failed->bind_param('s', $credential_key);
-                        $stmt_check_failed->execute();
-                        $stmt_check_failed->bind_result($failed_last_tm, $failed_password_count);
-                        $stmt_check_failed->fetch();
-                        $stmt_check_failed->close();
-
-                        $current_time = new DateTime();
-                        $last_failed_time = $failed_last_tm ? new DateTime($failed_last_tm) : null;
-
-                        if (is_null($last_failed_time) || $current_time->getTimestamp() - $last_failed_time->getTimestamp() > 600) {
-                            $failed_password_count = 0;
-                        }
-
-                        $failed_password_count += 1;
-
-                        $sql_update_failed = "UPDATE credentials_tb SET failed_last_tm = NOW(), failed_password_count = ? WHERE credential_key = ?";
-                        $stmt_update_failed = $buwana_conn->prepare($sql_update_failed);
-                        if ($stmt_update_failed) {
-                            $stmt_update_failed->bind_param('is', $failed_password_count, $credential_key);
-                            $stmt_update_failed->execute();
-                            $stmt_update_failed->close();
-                        }
-                    }
-
-                    if ($failed_password_count >= 5) {
+                    if (login_attempts_used_up($buwana_conn, $credential_key)) {
                         header("Location: ../$lang/login.php?app=" . urlencode($client_id) . "&status=too_many_attempts&key=" . urlencode($credential_key));
                     } else {
                         header("Location: ../$lang/login.php?app=" . urlencode($client_id) . "&status=invalid_password&key=" . urlencode($credential_key));

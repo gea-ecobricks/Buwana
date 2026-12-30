@@ -34,3 +34,9 @@ INSERT INTO credentials_tb (buwana_id, credential_type, credential_key, last_log
 
 -- The part of GoBrik's table that en/login_process.php reads. Nobody here has an old GoBrik account.
 CREATE TABLE tb_ecobrickers (ecobricker_id INT, email_addr VARCHAR(255), buwana_activated TINYINT);
+
+-- The parts of these tables that 1.0's main login page reads. Budi has connected to a made-up app.
+CREATE TABLE apps_tb (client_id VARCHAR(255), app_domain VARCHAR(255), app_dashboard_url VARCHAR(255), jwt_private_key TEXT);
+CREATE TABLE user_app_connections_tb (id INT, buwana_id INT, client_id VARCHAR(255), status VARCHAR(50));
+INSERT INTO apps_tb SET client_id = 'test-app', app_domain = 'example.org';
+INSERT INTO user_app_connections_tb VALUES (1, 102, 'test-app', 'registered');

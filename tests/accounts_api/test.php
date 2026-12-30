@@ -1,5 +1,5 @@
 <?php
-// Tests api/buwana2_accounts.php and en/login_process.php. Run it with compose.yaml, never on the live server.
+// Tests api/buwana2_accounts.php and 1.0's password logins. Run it with compose.yaml, never on the live server.
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     exit();
@@ -129,7 +129,7 @@ $db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUT
 check('unlocks after 10 minutes', (log_in('budi@example.org')['buwanaId'] ?? 0) === 102);
 
 // 1.0's old login page shares the limit. Each guess has its own session, as an attacker's would.
-function old_login_request(string $password)
+function old_login_request(string $password, array $more = [])
 {
     $curl = curl_init('http://api:8000/test_session.php');
     curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '']);
@@ -138,7 +138,7 @@ function old_login_request(string $password)
         CURLOPT_URL => 'http://api:8000/en/login_process.php',
         CURLOPT_POSTFIELDS => http_build_query([
             'csrf_token' => $token, 'credential_key' => 'budi@example.org', 'password' => $password,
-        ]),
+        ] + $more),
     ]);
     return $curl;
 }
@@ -163,6 +163,59 @@ check('old login: refuses the right password while locked', str_contains(old_log
 check('old login: the lock covers the API too', log_in('budi@example.org') === null);
 $db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUTE WHERE credential_key = 'budi@example.org'");
 check('old login: unlocks after 10 minutes', str_ends_with(old_login(PASSWORD), '/dashboard.php'));
+
+// 1.0's main login page, and the login that apps call. Each guess has its own session.
+function main_login_request(string $password)
+{
+    $curl = old_login_request($password, ['client_id' => 'test-app']);
+    curl_setopt($curl, CURLOPT_URL, 'http://api:8000/processes/login_process_jwt.php');
+    return $curl;
+}
+
+function app_login_request(string $password)
+{
+    $curl = curl_init('http://api:8000/api/login_process.php');
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POSTFIELDS => http_build_query(['credential_key' => 'budi@example.org', 'password' => $password]),
+    ]);
+    return $curl;
+}
+
+/** Sends the logins at the same time. Returns what each one said: the redirect, or the status and message. */
+function answers(...$requests): array
+{
+    $replies = send(...$requests);
+    return array_map(fn($request, $reply) => curl_getinfo($request, CURLINFO_REDIRECT_URL)
+        ?: $reply[0] . ' ' . (json_decode($reply[1], true)['message'] ?? $reply[1]), $requests, $replies);
+}
+
+$logins = [
+    'main login' => ['main_login_request', '/dashboard.php', 'status=invalid_password', 'status=too_many_attempts'],
+    'app login' => ['app_login_request', '200 login_successful', '401 invalid_password', '429 too_many_attempts'],
+];
+foreach ($logins as $name => [$login, $welcome, $wrong, $locked]) {
+    $answer = fn(string $password) => answers($login($password))[0];
+    $db->query("UPDATE credentials_tb SET failed_password_count = 0, failed_last_tm = NULL WHERE credential_key = 'budi@example.org'");
+    check("$name: accepts the right password", str_contains($answer(PASSWORD), $welcome));
+    check("$name: refuses a wrong password", str_contains($answer('wrong'), $wrong));
+    check("$name: counts the wrong password", credential('budi@example.org')['failed_password_count'] === '1');
+    $answer(PASSWORD);
+    check("$name: the right password clears the count", credential('budi@example.org')['failed_password_count'] === '0');
+    $said = array_map(fn($i) => $answer("guess $i"), range(1, 5));
+    check("$name: says so at the 5th wrong password", str_contains($said[3], $wrong) && str_contains($said[4], $locked));
+    check("$name: refuses the right password while locked", str_contains($answer(PASSWORD), $locked));
+    $db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUTE WHERE credential_key = 'budi@example.org'");
+    check("$name: unlocks after 10 minutes", str_contains($answer(PASSWORD), $welcome));
+    $said = answers(...array_map(fn($i) => $login("guess $i"), range(1, 20)));
+    $checked = array_filter($said, fn($text) => str_contains($text, $wrong));
+    check("$name: 20 guesses at once get no more than 5 tries", count($checked) <= 4
+        && count($said) === count(array_filter($said, fn($text) => str_contains($text, $wrong) || str_contains($text, $locked)))
+        && credential('budi@example.org')['failed_password_count'] === '5');
+}
+
+// Leave nobody locked out, because Buwana 2.0's tests may use these accounts next.
+$db->query('UPDATE credentials_tb SET failed_password_count = 0, failed_last_tm = NULL');
 
 // Faults
 $reply = send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Broken-Database: 1']))[0];
