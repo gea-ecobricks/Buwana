@@ -120,6 +120,44 @@ check('refuses an email that belongs to two accounts', log_in('shared@example.or
 check('refuses an email that a deleted account also left behind', log_in('reused@example.org') === null);
 check('treats an email the table cannot hold as unknown', send(login_request('名前@example.org'))[0] === $nobody);
 
+// Finding by email, for 2.0's emailed codes
+function find_by_email(string $email): ?array
+{
+    [[, $reply]] = send(request(['action' => 'find_by_email', 'credential' => $email]));
+    return json_decode($reply, true)['account'];
+}
+
+check('finds a person by email', find_by_email('maya@example.org') === $expected);
+check('ignores letter case in an email', find_by_email('Maya@Example.org') === $expected);
+check('does not find a look-alike email', find_by_email('máya@example.org') === null);
+check('does not find an unknown email', find_by_email('nobody@example.org') === null);
+check('does not find an email that belongs to two accounts', find_by_email('shared@example.org') === null);
+check('does not find an email that a deleted account also left behind', find_by_email('reused@example.org') === null);
+
+// Setting a password
+function set_password(string $subject, string $password): array
+{
+    return send(request(['action' => 'set_password', 'subject' => $subject, 'password' => $password]))[0];
+}
+
+$before = $db->query('SELECT password_hash FROM users_tb WHERE buwana_id = 101')->fetch_row()[0];
+$db->query("UPDATE users_tb SET password_reset_token = 'old-link', password_reset_expires = NOW() + INTERVAL 1 HOUR WHERE buwana_id = 101");
+foreach (['too short' => 'short', 'too long' => str_repeat('x', 73), 'with a zero byte' => "zero\0byte-password"] as $name => $bad) {
+    check("refuses a password that is $name", set_password('7d9f3c1e-made-up-open-id', $bad)[0] === 400);
+}
+check('sets no password for an unknown person', set_password('buwana_101', 'a new password') === $nobody);
+check('leaves the password alone after a refusal', log_in('maya@example.org') === $expected);
+log_in('maya@example.org', 'wrong');
+$reply = set_password('7d9f3c1e-made-up-open-id', 'a new password');
+check('sets a password', $reply[0] === 200 && json_decode($reply[1], true)['account'] === $expected);
+check('setting a password clears the failed tries', credential('maya@example.org')['failed_password_count'] === '0');
+check('refuses the old password', log_in('maya@example.org') === null);
+check('accepts the new password', log_in('maya@example.org', 'a new password') === $expected);
+$row = $db->query('SELECT password_reset_token, password_last_reset_dt FROM users_tb WHERE buwana_id = 101')->fetch_row();
+check("cancels 1.0's reset link, and records the time", $row[0] === null && $row[1] !== null);
+check('leaves other people alone', $db->query('SELECT password_last_reset_dt FROM users_tb WHERE buwana_id = 102')->fetch_row()[0] === null);
+$db->query("UPDATE users_tb SET password_hash = '$before', password_last_reset_dt = NULL WHERE buwana_id = 101");
+
 // The limit: budi has 1 failed try so far.
 $guesses = array_map(fn($i) => login_request('budi@example.org', "guess $i"), range(1, 20));
 send(...$guesses);

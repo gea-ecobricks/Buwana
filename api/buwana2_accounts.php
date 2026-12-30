@@ -11,8 +11,13 @@
  * POST JSON, with the shared key in the X-Buwana-Key header:
  *   {"action": "find", "subject": "<open_id, or buwana_<id>>"}
  *   {"action": "log_in", "credential": "<email>", "password": "<password>"}
- * Both reply {"account": {...}}, or {"account": null} for an unknown person, a
+ *   {"action": "find_by_email", "credential": "<email>"}
+ *   {"action": "set_password", "subject": "<as for find>", "password": "<new password>"}
+ * All reply {"account": {...}}, or {"account": null} for an unknown person, a
  * wrong password or too many tries. 2.0 must not be able to tell those apart.
+ *
+ * The last two trust 2.0 to have checked an emailed code first, so the key can
+ * open any account. Guard it like a master password.
  *
  * It needs accounts_api_env.php in the web root, which is never committed:
  *   <?php
@@ -137,6 +142,53 @@ function log_in(
     return find_account($db, 'u.buwana_id = ?', 'i', $match['buwana_id']);
 }
 
+/** Finds the one person who logs in with this email. 2.0 sends a code to it, so near matches don't count. */
+function find_by_email(mysqli $db, string $email): ?array
+{
+    $rows = accounts_query(
+        $db,
+        'SELECT buwana_id, credential_key FROM credentials_tb WHERE credential_key = ? LIMIT 2',
+        's',
+        [$email]
+    )->get_result()->fetch_all(MYSQLI_ASSOC);
+    // The database treats letters such as a and á as equal, but they are different mailboxes.
+    if (count($rows) !== 1 || strtolower($rows[0]['credential_key']) !== strtolower($email)) {
+        return null;
+    }
+    return find_account($db, 'u.buwana_id = ?', 'i', $rows[0]['buwana_id']);
+}
+
+/** bcrypt ignores everything after 72 bytes, and refuses a zero byte. 2.0 has the same rule. */
+function is_good_password(#[\SensitiveParameter] string $password): bool
+{
+    return strlen($password) >= 8 && strlen($password) <= 72 && !str_contains($password, "\0");
+}
+
+function set_password(mysqli $db, string $subject, #[\SensitiveParameter] string $password): ?array
+{
+    $account = find_by_subject($db, $subject);
+    if (!$account) {
+        return null;
+    }
+    // Any reset link that 1.0 has sent stops working too.
+    accounts_query(
+        $db,
+        'UPDATE users_tb
+            SET password_hash = ?, password_last_reset_dt = NOW(),
+                password_reset_token = NULL, password_reset_expires = NULL
+          WHERE buwana_id = ?',
+        'si',
+        [password_hash($password, PASSWORD_DEFAULT), $account['buwanaId']]
+    );
+    accounts_query(
+        $db,
+        'UPDATE credentials_tb SET failed_password_count = 0 WHERE buwana_id = ?',
+        'i',
+        [$account['buwanaId']]
+    );
+    return $account;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     api_error('method_not_allowed', 405);
@@ -173,6 +225,10 @@ try {
         $account = find_by_subject($buwana_conn, $text('subject'));
     } elseif ($text('action') === 'log_in' && $text('credential') !== '' && $text('password') !== '') {
         $account = log_in($buwana_conn, $text('credential'), $text('password'));
+    } elseif ($text('action') === 'find_by_email' && $text('credential') !== '') {
+        $account = find_by_email($buwana_conn, $text('credential'));
+    } elseif ($text('action') === 'set_password' && $text('subject') !== '' && is_good_password($text('password'))) {
+        $account = set_password($buwana_conn, $text('subject'), $text('password'));
     } else {
         api_error('invalid_request', 400);
     }
