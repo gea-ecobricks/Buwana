@@ -1,6 +1,6 @@
 # Buwana 2.0 roadmap
 
-Updated December 28th, 2026
+Updated December 30th, 2026
 
 This is the plan for moving from Buwana 1.0, the PHP system in this repository, to **Buwana 2.0**: a new login server, in a [new repository](https://github.com/gea-ecobricks/Buwana-org), at a new address, `buwana.org`.
 
@@ -116,7 +116,8 @@ This repository stays the home of 1.0 until the last app has moved. Then it is a
 **Bridge changes to make here**
 
 - [x] A small private accounts API, [`api/buwana2_accounts.php`](../api/buwana2_accounts.php), that only 2.0's server can call. It replaces the encrypted database link we first planned
-- [ ] Deploy it, with its settings file `accounts_api_env.php` on the server
+- [x] Deploy it, with its settings file `accounts_api_env.php` on the server. Live and checked on December 30th, 2026
+- [ ] Limit it to 2.0's address: fill in `$accounts_api_ips` in that file. This waits for the new server, which has no address yet. First check that `REMOTE_ADDR` on 1.0's host holds the caller's real address
 - [ ] A new `idauth` column in `users_tb`, sent to apps by [`token.php`](../token.php) and [`userinfo.php`](../userinfo.php)
 - [ ] A notice in the README pointing to the new repository
 

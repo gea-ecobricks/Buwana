@@ -1,4 +1,4 @@
-# Tests api/buwana2_accounts.php against a throwaway copy of the live tables. From the repository's root:
+# Tests api/buwana2_accounts.php and en/login_process.php against a throwaway copy of the live tables. From the repository's root:
 #   docker compose -f tests/accounts_api/compose.yaml run --rm --build test
 #   docker compose -f tests/accounts_api/compose.yaml down
 # To let Buwana 2.0's own tests use it, start it on port 3321 instead:
@@ -22,7 +22,11 @@ services:
     build: .
     depends_on: { db: { condition: service_healthy } }
     ports: ["127.0.0.1:3321:8000"]
-    volumes: ["../../api:/web/api:ro", "../../includes:/web/includes:ro"]
+    volumes:
+      - ../../api:/web/api:ro
+      - ../../includes:/web/includes:ro
+      - ../../en:/web/en:ro
+      - ../../earthenAuth_helper.php:/web/earthenAuth_helper.php:ro
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]
       interval: 1s

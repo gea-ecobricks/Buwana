@@ -31,3 +31,6 @@ INSERT INTO credentials_tb (buwana_id, credential_type, credential_key, last_log
   -- A login left behind by a deleted account.
   (102, 'e-mail address', 'reused@example.org', '2025-06-01 08:30:00'),
   (999, 'e-mail address', 'reused@example.org', '2025-06-01 08:30:00');
+
+-- The part of GoBrik's table that en/login_process.php reads. Nobody here has an old GoBrik account.
+CREATE TABLE tb_ecobrickers (ecobricker_id INT, email_addr VARCHAR(255), buwana_activated TINYINT);

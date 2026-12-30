@@ -1,5 +1,5 @@
 <?php
-// Tests api/buwana2_accounts.php. Run it with compose.yaml, never on the live server.
+// Tests api/buwana2_accounts.php and en/login_process.php. Run it with compose.yaml, never on the live server.
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     exit();
@@ -127,6 +127,42 @@ check('stops after 5 tries, even at the same time', credential('budi@example.org
 check('refuses the right password while locked', log_in('budi@example.org') === null);
 $db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUTE WHERE credential_key = 'budi@example.org'");
 check('unlocks after 10 minutes', (log_in('budi@example.org')['buwanaId'] ?? 0) === 102);
+
+// 1.0's old login page shares the limit. Each guess has its own session, as an attacker's would.
+function old_login_request(string $password)
+{
+    $curl = curl_init('http://api:8000/test_session.php');
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '']);
+    $token = curl_exec($curl);
+    curl_setopt_array($curl, [
+        CURLOPT_URL => 'http://api:8000/en/login_process.php',
+        CURLOPT_POSTFIELDS => http_build_query([
+            'csrf_token' => $token, 'credential_key' => 'budi@example.org', 'password' => $password,
+        ]),
+    ]);
+    return $curl;
+}
+
+function old_login(string $password): string
+{
+    $request = old_login_request($password);
+    send($request);
+    return (string) curl_getinfo($request, CURLINFO_REDIRECT_URL);
+}
+
+check('old login: accepts the right password', str_ends_with(old_login(PASSWORD), '/dashboard.php'));
+check('old login: refuses a wrong password', str_contains(old_login('wrong'), 'status=invalid_password'));
+check('old login: counts the wrong password', credential('budi@example.org')['failed_password_count'] === '1');
+old_login(PASSWORD);
+check('old login: the right password clears the count', credential('budi@example.org')['failed_password_count'] === '0');
+$guesses = array_map(fn($i) => old_login_request("guess $i"), range(1, 20));
+send(...$guesses);
+$checked = array_filter($guesses, fn($g) => str_contains(curl_getinfo($g, CURLINFO_REDIRECT_URL), 'invalid_password'));
+check('old login: checks only 5 of 20 guesses made at once', count($checked) === 5);
+check('old login: refuses the right password while locked', str_contains(old_login(PASSWORD), 'status=too_many_attempts'));
+check('old login: the lock covers the API too', log_in('budi@example.org') === null);
+$db->query("UPDATE credentials_tb SET failed_last_tm = NOW() - INTERVAL 11 MINUTE WHERE credential_key = 'budi@example.org'");
+check('old login: unlocks after 10 minutes', str_ends_with(old_login(PASSWORD), '/dashboard.php'));
 
 // Faults
 $reply = send(request($find_maya, ['X-Buwana-Key: ' . KEY, 'X-Test-Broken-Database: 1']))[0];

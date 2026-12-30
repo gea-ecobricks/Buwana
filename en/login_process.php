@@ -86,6 +86,30 @@ if ($stmt_credential) {
                 $stmt_user->bind_result($password_hash, $first_name);
                 $stmt_user->fetch();
 
+                // Count the try before checking it, so parallel guesses can't get past the limit:
+                // 5 tries, then 10 minutes' wait. api/buwana2_accounts.php shares this count.
+                $sql_attempt = "UPDATE credentials_tb
+                                SET failed_password_count = IF(failed_last_tm >= NOW() - INTERVAL 10 MINUTE,
+                                                               failed_password_count, 0) + 1,
+                                    failed_last_tm = NOW()
+                                WHERE credential_key = ?
+                                  AND NOT (COALESCE(failed_last_tm >= NOW() - INTERVAL 10 MINUTE, 0)
+                                           AND failed_password_count >= 5)";
+                $stmt_attempt = $buwana_conn->prepare($sql_attempt);
+                if (!$stmt_attempt) {
+                    error_log('Error preparing statement for counting login attempts: ' . $buwana_conn->error);
+                    die('Database query failed.');
+                }
+                $stmt_attempt->bind_param('s', $credential_key);
+                $stmt_attempt->execute();
+                $attempt_allowed = $stmt_attempt->affected_rows > 0;
+                $stmt_attempt->close();
+
+                if (!$attempt_allowed) {
+                    header("Location: ../$lang/login.php?status=too_many_attempts&key=" . urlencode($credential_key));
+                    exit();
+                }
+
                 // Verify the password entered by the user
                 if (password_verify($password, $password_hash)) {
 
@@ -101,7 +125,7 @@ if ($stmt_credential) {
                         die('Error preparing statement for updating users_tb: ' . $buwana_conn->error);
                     }
 
-                    $sql_update_credential = "UPDATE credentials_tb SET last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = ?";
+                    $sql_update_credential = "UPDATE credentials_tb SET failed_password_count = 0, last_login = NOW(), times_used = times_used + 1 WHERE buwana_id = ?";
                     $stmt_update_credential = $buwana_conn->prepare($sql_update_credential);
 
                     if ($stmt_update_credential) {
@@ -176,46 +200,7 @@ if ($stmt_credential) {
 
 
                 } else {
-                    // PART 6: Handle failed login attempts
-                    $sql_check_failed = "SELECT failed_last_tm, failed_password_count FROM credentials_tb WHERE credential_key = ?";
-                    $stmt_check_failed = $buwana_conn->prepare($sql_check_failed);
-
-                    if ($stmt_check_failed) {
-                        $stmt_check_failed->bind_param('s', $credential_key);
-                        $stmt_check_failed->execute();
-                        $stmt_check_failed->bind_result($failed_last_tm, $failed_password_count);
-                        $stmt_check_failed->fetch();
-                        $stmt_check_failed->close();
-
-                        // Check if failed_last_tm exists and if it's within the last 10 minutes
-                        $current_time = new DateTime();
-                        $last_failed_time = $failed_last_tm ? new DateTime($failed_last_tm) : null;
-
-                        if (is_null($last_failed_time) || $current_time->getTimestamp() - $last_failed_time->getTimestamp() > 600) {
-                            // Reset failed_password_count if no entry or if the last failure was more than 10 minutes ago
-                            $failed_password_count = 0;
-                        }
-
-                        // Increment failed_password_count and update failed_last_tm
-                        $failed_password_count += 1;
-
-                        $sql_update_failed = "UPDATE credentials_tb
-                                              SET failed_last_tm = NOW(),
-                                                  failed_password_count = ?
-                                              WHERE credential_key = ?";
-                        $stmt_update_failed = $buwana_conn->prepare($sql_update_failed);
-
-                        if ($stmt_update_failed) {
-                            $stmt_update_failed->bind_param('is', $failed_password_count, $credential_key);
-                            $stmt_update_failed->execute();
-                            $stmt_update_failed->close();
-                        } else {
-                            error_log('Error preparing statement for updating failed login attempts: ' . $buwana_conn->error);
-                        }
-                    } else {
-                        error_log('Error preparing statement for checking failed login attempts: ' . $buwana_conn->error);
-                    }
-
+                    // PART 6: Wrong password. The try was already counted above.
                     // Redirect the user to the login page with an error status
                     header("Location: ../$lang/login.php?status=invalid_password&key=" . urlencode($credential_key));
                     exit();
